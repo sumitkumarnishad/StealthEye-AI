@@ -68,7 +68,35 @@
 
     </div>
 
+
+    <div class="section">
+
+        <h2>📜 Alert History</h2>
+
+        <div class="card" style="width:100%; text-align:left;">
+
+            <table>
+
+                <thead>
+                    <tr>
+                        <th>Object</th>
+                        <th>Confidence</th>
+                        <th>Time</th>
+                    </tr>
+                </thead>
+
+                <tbody id="alert-history">
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
     <!-- MAP -->
+
 
     <div class="section">
         <h2>🗺 Live Map</h2>
@@ -265,6 +293,40 @@ function updateAlert() {
 
 updateAlert();
 setInterval(updateAlert,2000);
+
+// -------------------------------
+// ALERT HISTORY
+// -------------------------------
+
+function updateAlertHistory(){
+
+    fetch("/detections")
+    .then(response => response.json())
+    .then(data => {
+
+        let table = document.getElementById("alert-history");
+
+        table.innerHTML = "";
+
+        data.slice(0,10).forEach(item=>{
+
+            table.innerHTML += `
+                <tr>
+                    <td>${item.object}</td>
+                    <td>${item.confidence}%</td>
+                    <td>${item.time}</td>
+                </tr>
+            `;
+
+        });
+
+    });
+
+}
+
+updateAlertHistory();
+setInterval(updateAlertHistory,2000);
+
 
 
 

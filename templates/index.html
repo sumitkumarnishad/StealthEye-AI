@@ -19,6 +19,15 @@
 
     <h1>🚁 STEALTH EYE COMMAND CENTER V4</h1>
 
+    <div style="display:flex;gap:15px;justify-content:center;margin:15px 0;flex-wrap:wrap;">
+        <a href="/">🏠 Dashboard</a>
+        <a href="/analytics">📊 Analytics</a>
+        <a href="/gallery">🖼 Gallery</a>
+        <a href="/logs">📜 Logs</a>
+        <a href="/settings">⚙ Settings</a>
+    </div>
+
+
     <div class="dashboard">
 
         <div class="card">
@@ -44,6 +53,17 @@
         <div class="card">
             <h3>Humans Detected</h3>
             <p id="human-count">0</p>
+        </div>
+
+    </div>
+
+    <div class="section">
+
+        <h2>🚨 Live Alert Panel</h2>
+
+        <div class="card">
+            <h3 id="alert-title">No Alert</h3>
+            <p id="alert-message">Waiting for detections...</p>
         </div>
 
     </div>
@@ -200,6 +220,53 @@
         );
 
         updateDetections();
+
+
+// -------------------------------
+// LIVE ALERT PANEL
+// -------------------------------
+
+function updateAlert() {
+
+    fetch("/detections")
+    .then(response => response.json())
+    .then(data => {
+
+        if (data.length > 0) {
+
+            let latest = data[0];
+
+            document.getElementById("alert-title").innerText =
+                "🚨 " + latest.object.toUpperCase() + " DETECTED";
+
+            document.getElementById("alert-message").innerHTML = `
+                <b>Confidence:</b> ${latest.confidence}%<br>
+                <b>Time:</b> ${latest.time}<br>
+                <b>Latitude:</b> ${latest.lat}<br>
+                <b>Longitude:</b> ${latest.lon}
+            `;
+
+            document.querySelector("#alert-title")
+                .parentElement.classList.add("alert-active");
+
+        } else {
+
+            document.getElementById("alert-title").innerText = "No Alert";
+            document.getElementById("alert-message").innerText =
+                "Waiting for detections...";
+
+            document.querySelector("#alert-title")
+                .parentElement.classList.remove("alert-active");
+        }
+
+    });
+
+}
+
+updateAlert();
+setInterval(updateAlert,2000);
+
+
 
     </script>
 

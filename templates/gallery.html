@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Stealth Eye Gallery</title>
+
+<link rel="stylesheet"
+href="{{ url_for('static', filename='style.css') }}">
+
+<style>
+
+body{
+    font-family:Arial,sans-serif;
+}
+
+.gallery{
+
+    display:grid;
+
+    grid-template-columns:
+    repeat(auto-fill,minmax(250px,1fr));
+
+    gap:20px;
+
+    margin-top:20px;
+
+}
+
+.card{
+
+    background:#222;
+
+    border-radius:10px;
+
+    padding:10px;
+
+    text-align:center;
+
+}
+
+.card img{
+
+    width:100%;
+
+    height:220px;
+
+    object-fit:cover;
+
+    border-radius:10px;
+
+    cursor:pointer;
+
+}
+
+.card p{
+
+    color:white;
+
+    margin-top:10px;
+
+    word-break:break-word;
+
+}
+
+.back{
+
+    margin-top:25px;
+
+}
+
+.back a{
+
+    text-decoration:none;
+
+    font-size:18px;
+
+}
+
+</style>
+
+</head>
+
+<body>
+
+<h1>🖼 Stealth Eye Screenshot Gallery</h1>
+
+<div id="gallery" class="gallery">
+
+</div>
+
+<div class="back">
+<a href="/">⬅ Back to Dashboard</a>
+</div>
+
+<script>
+
+function loadGallery(){
+
+fetch("/gallery_data")
+
+.then(response=>response.json())
+
+.then(data=>{
+
+let gallery=document.getElementById("gallery");
+
+gallery.innerHTML="";
+
+data.forEach(image=>{
+
+gallery.innerHTML+=`
+
+<div class="card">
+
+<a href="${image.url}" target="_blank">
+
+<img src="${image.url}">
+
+</a>
+
+<p>${image.name}</p>
+
+</div>
+
+`;
+
+});
+
+});
+
+}
+
+loadGallery();
+
+setInterval(loadGallery,5000);
+
+</script>
+
+</body>
+
+</html>

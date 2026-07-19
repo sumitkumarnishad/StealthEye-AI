@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stealth Eye Analytics</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js">
+const lineCtx=document.getElementById('timelineChart').getContext('2d');
+const pieCtx=document.getElementById('pieChart').getContext('2d');
+
+const lineChart=new Chart(lineCtx,{
+type:'line',
+data:{labels:[],datasets:[{label:'Detections',data:[]}]}
+});
+
+const pieChart=new Chart(pieCtx,{
+type:'pie',
+data:{labels:[],datasets:[{data:[]}]}
+});
+
+function updateCharts(){
+fetch('/chart_data')
+.then(r=>r.json())
+.then(d=>{
+lineChart.data.labels=d.timeline_labels;
+lineChart.data.datasets[0].data=d.timeline_values;
+lineChart.update();
+
+pieChart.data.labels=d.labels;
+pieChart.data.datasets[0].data=d.values;
+pieChart.update();
+});
+}
+updateCharts();
+setInterval(updateCharts,2000);
+
+</script>
+
+</head>
+<body>
+
+<h1>📊 Stealth Eye Analytics</h1>
+
+<div class="dashboard">
+    <div class="card"><h3>👤 Unique Persons</h3><p id="unique">0</p></div>
+    <div class="card"><h3>🎯 Total Detections</h3><p id="total">0</p></div>
+    <div class="card"><h3>🚶 Current Humans</h3><p id="current">0</p></div>
+    <div class="card"><h3>🕒 Last Detection</h3><p id="last">-</p></div>
+    <div class="card"><h3>📍 Latitude</h3><p id="lat">0</p></div>
+    <div class="card"><h3>📍 Longitude</h3><p id="lon">0</p></div>
+</div>
+
+
+<h2>📈 Live Analytics Charts</h2>
+
+<div class="dashboard">
+<div class="card">
+<canvas id="timelineChart"></canvas>
+</div>
+
+<div class="card">
+<canvas id="pieChart"></canvas>
+</div>
+</div>
+
+<p><a href="/">⬅ Back to Dashboard</a></p>
+
+<script>
+function updateStats(){
+    fetch("/stats")
+    .then(r=>r.json())
+    .then(data=>{
+        document.getElementById("unique").innerText=data.unique_persons;
+        document.getElementById("total").innerText=data.total_detections;
+        document.getElementById("current").innerText=data.current_humans;
+        document.getElementById("last").innerText=data.last_detection;
+        document.getElementById("lat").innerText=data.latitude;
+        document.getElementById("lon").innerText=data.longitude;
+    });
+}
+updateStats();
+setInterval(updateStats,2000);
+
+const lineCtx=document.getElementById('timelineChart').getContext('2d');
+const pieCtx=document.getElementById('pieChart').getContext('2d');
+
+const lineChart=new Chart(lineCtx,{
+type:'line',
+data:{labels:[],datasets:[{label:'Detections',data:[]}]}
+});
+
+const pieChart=new Chart(pieCtx,{
+type:'pie',
+data:{labels:[],datasets:[{data:[]}]}
+});
+
+function updateCharts(){
+fetch('/chart_data')
+.then(r=>r.json())
+.then(d=>{
+lineChart.data.labels=d.timeline_labels;
+lineChart.data.datasets[0].data=d.timeline_values;
+lineChart.update();
+
+pieChart.data.labels=d.labels;
+pieChart.data.datasets[0].data=d.values;
+pieChart.update();
+});
+}
+updateCharts();
+setInterval(updateCharts,2000);
+
+</script>
+
+</body>
+</html>

@@ -1,4 +1,4 @@
-from flask import Flask, render_template, jsonify, Response
+from flask import Flask, render_template, jsonify, Response, send_from_directory
 import cv2
 import json
 import sqlite3
@@ -6,6 +6,7 @@ import time
 import os
 from ultralytics import YOLO
 from datetime import datetime
+from pathlib import Path
 
 app = Flask(__name__)
 
@@ -259,6 +260,118 @@ def detections():
         })
 
     return jsonify(result)
+
+
+@app.route("/stats")
+def stats():
+
+    conn = sqlite3.connect("detections.db")
+    cur = conn.cursor()
+
+    cur.execute("SELECT COUNT(*) FROM detections")
+    total = cur.fetchone()[0]
+
+    cur.execute("SELECT COUNT(DISTINCT track_id) FROM detections WHERE object_name='person' AND track_id IS NOT NULL")
+    unique_persons = cur.fetchone()[0]
+
+    cur.execute("SELECT timestamp FROM detections ORDER BY id DESC LIMIT 1")
+    row = cur.fetchone()
+    last_detection = row[0] if row else "-"
+
+    lat, lon = get_gps()
+
+    conn.close()
+
+    return jsonify({
+        "total_detections": total,
+        "unique_persons": unique_persons,
+        "current_humans": len(tracked_person_ids),
+        "last_detection": last_detection,
+        "latitude": lat,
+        "longitude": lon
+    })
+
+
+
+
+@app.route("/analytics")
+def analytics():
+    return render_template("analytics.html")
+
+
+@app.route("/gallery")
+def gallery():
+    return render_template("gallery.html")
+
+
+@app.route("/logs")
+def logs():
+    return render_template("logs.html")
+
+
+@app.route("/settings")
+def settings():
+    return render_template("settings.html")
+
+
+@app.route("/chart_data")
+def chart_data():
+
+    conn = sqlite3.connect("detections.db")
+    cur = conn.cursor()
+
+    cur.execute("""
+        SELECT object_name, COUNT(*)
+        FROM detections
+        GROUP BY object_name
+    """)
+    rows = cur.fetchall()
+
+    labels = [r[0] for r in rows]
+    values = [r[1] for r in rows]
+
+    cur.execute("""
+        SELECT substr(timestamp,12,5), COUNT(*)
+        FROM detections
+        GROUP BY substr(timestamp,12,5)
+        ORDER BY substr(timestamp,12,5)
+        LIMIT 20
+    """)
+    timeline = cur.fetchall()
+
+    conn.close()
+
+    return jsonify({
+        "labels": labels,
+        "values": values,
+        "timeline_labels": [t[0] for t in timeline],
+        "timeline_values": [t[1] for t in timeline]
+    })
+
+
+@app.route("/gallery_data")
+def gallery_data():
+
+    folder = Path("screenshots")
+    images = []
+
+    if folder.exists():
+        files = sorted(folder.glob("*.jpg"),
+                       key=lambda f: f.stat().st_mtime,
+                       reverse=True)
+
+        for f in files:
+            images.append({
+                "name": f.name,
+                "url": "/screenshots/" + f.name
+            })
+
+    return jsonify(images)
+
+
+@app.route("/screenshots/<filename>")
+def screenshot_file(filename):
+    return send_from_directory("screenshots", filename)
 
 
 if __name__ == "__main__":

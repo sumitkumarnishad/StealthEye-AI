@@ -242,7 +242,7 @@
             const obj=document.getElementById("object-filter").value;
             const min=parseFloat(document.getElementById("confidence-filter").value)||0;
 
-            fetch('/detections')
+            fetch(`/detections?object=${obj}&min_confidence=${min}`)
             .then(response => response.json())
             .then(data => {
 
@@ -255,9 +255,6 @@
                 let shown=0;
 
                 data.forEach(item => {
-
-                    if(obj!=="all" && item.object.toLowerCase()!=obj) return;
-                    if(Number(item.confidence)<min) return;
                     shown++;
 
 
@@ -286,6 +283,12 @@
         );
 
         updateDetections();
+
+        document.getElementById("object-filter")
+            .addEventListener("change", updateDetections);
+
+        document.getElementById("confidence-filter")
+            .addEventListener("input", updateDetections);
 
 
 // -------------------------------

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stealth Eye Command Center V4</title>
+
+    <link rel="stylesheet"
+        href="{{ url_for('static', filename='style.css') }}">
+
+    <link rel="stylesheet"
+        href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+</head>
+
+<body>
+
+    <h1>🚁 STEALTH EYE COMMAND CENTER V4</h1>
+
+    <div class="dashboard">
+
+        <div class="card">
+            <h3>Drone Status</h3>
+            <p>ONLINE</p>
+        </div>
+
+        <div class="card">
+            <h3>Battery</h3>
+            <p>87%</p>
+        </div>
+
+        <div class="card">
+            <h3>Altitude</h3>
+            <p>45 m</p>
+        </div>
+
+        <div class="card">
+            <h3>Speed</h3>
+            <p>12 m/s</p>
+        </div>
+
+        <div class="card">
+            <h3>Humans Detected</h3>
+            <p id="human-count">0</p>
+        </div>
+
+    </div>
+
+    <!-- MAP -->
+
+    <div class="section">
+        <h2>🗺 Live Map</h2>
+
+        <div id="map"
+             style="height:500px;border-radius:10px;">
+        </div>
+    </div>
+
+    <!-- CAMERA -->
+
+    <div class="section">
+        <h2>📹 Live Camera Feed</h2>
+
+        <img src="/video_feed"
+             width="100%"
+             style="border-radius:10px;">
+    </div>
+
+    <!-- DETECTION TABLE -->
+
+    <div class="section">
+
+        <h2>🎯 Live Detection Logs</h2>
+
+        <table>
+
+            <thead>
+
+                <tr>
+                    <th>Object</th>
+                    <th>Confidence</th>
+                    <th>Latitude</th>
+                    <th>Longitude</th>
+                    <th>Time</th>
+                </tr>
+
+            </thead>
+
+            <tbody id="detection-table">
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+    <!-- API JS -->
+
+    <script>
+
+        // MAP
+
+        var map = L.map('map').setView(
+            [26.4503589, 80.1937037],
+            13
+        );
+
+        L.tileLayer(
+            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            {
+                maxZoom: 19
+            }
+        ).addTo(map);
+
+        var marker = L.marker(
+            [26.4503589, 80.1937037]
+        ).addTo(map);
+
+        marker.bindPopup(
+            "Stealth Eye Drone"
+        ).openPopup();
+
+        // GPS UPDATE
+
+        setInterval(() => {
+
+            fetch('/gps')
+            .then(response => response.json())
+            .then(data => {
+
+                marker.setLatLng([
+                    data.lat,
+                    data.lon
+                ]);
+
+            });
+
+        },1000);
+
+        // HUMAN COUNT
+
+        function updateHumanCount(){
+
+            fetch('/human_count')
+            .then(response => response.json())
+            .then(data => {
+
+                document.getElementById(
+                    'human-count'
+                ).innerText = data.count;
+
+            });
+
+        }
+
+        setInterval(
+            updateHumanCount,
+            2000
+        );
+
+        updateHumanCount();
+
+        // DETECTION TABLE
+
+        function updateDetections(){
+
+            fetch('/detections')
+            .then(response => response.json())
+            .then(data => {
+
+                let table = document.getElementById(
+                    'detection-table'
+                );
+
+                table.innerHTML = "";
+
+                data.forEach(item => {
+
+                    table.innerHTML += `
+                    <tr>
+                        <td>${item.object}</td>
+                        <td>${item.confidence}%</td>
+                        <td>${item.lat}</td>
+                        <td>${item.lon}</td>
+                        <td>${item.time}</td>
+                    </tr>
+                    `;
+
+                });
+
+            });
+
+        }
+
+        setInterval(
+            updateDetections,
+            2000
+        );
+
+        updateDetections();
+
+    </script>
+
+</body>
+
+</html>

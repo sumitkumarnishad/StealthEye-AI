@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+
+# Virtual Environment
+venv/
+
+# Database
+detections.db
+
+# Screenshots
+screenshots/
+
+# YOLO Model
+yolov8n.pt
+
+# VS Code
+.vscode/
+
+# Logs
+*.log
+
+# Environment
+.env

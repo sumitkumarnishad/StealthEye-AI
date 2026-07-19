@@ -1,9 +1,10 @@
-from flask import Flask, render_template, jsonify, Response, send_from_directory, request
+from flask import Flask, render_template, jsonify, Response, send_from_directory, request, send_file
 import cv2
 import json
 import sqlite3
 import time
 import os
+import csv
 from ultralytics import YOLO
 from datetime import datetime
 from pathlib import Path
@@ -378,6 +379,33 @@ def gallery_data():
 
     return jsonify(images)
 
+
+
+@app.route("/export_csv")
+def export_csv():
+
+    conn = sqlite3.connect("detections.db")
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT track_id, object_name, confidence,
+               latitude, longitude, timestamp
+        FROM detections
+        ORDER BY id DESC
+    """)
+    rows = cur.fetchall()
+    conn.close()
+
+    filename = "detections.csv"
+
+    with open(filename, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow([
+            "Track ID","Object","Confidence",
+            "Latitude","Longitude","Timestamp"
+        ])
+        writer.writerows(rows)
+
+    return send_file(filename, as_attachment=True)
 
 @app.route("/screenshots/<filename>")
 def screenshot_file(filename):

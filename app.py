@@ -23,6 +23,10 @@ camera = cv2.VideoCapture(0)
 # Anti Spam Save Timer
 # -------------------------------
 last_saved_time = 0
+# -------------------------------
+# ByteTrack Unique Person IDs
+# -------------------------------
+tracked_person_ids = set()
 
 # -------------------------------
 # Screenshot Folder
@@ -41,6 +45,7 @@ def init_db():
     cur.execute("""
     CREATE TABLE IF NOT EXISTS detections(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        track_id INTEGER,
         object_name TEXT,
         confidence REAL,
         latitude REAL,
@@ -76,7 +81,7 @@ def get_gps():
 # -------------------------------
 # Save Detection
 # -------------------------------
-def save_detection(obj_name, conf):
+def save_detection(track_id, obj_name, conf):
 
     lat, lon = get_gps()
 
@@ -85,10 +90,11 @@ def save_detection(obj_name, conf):
 
     cur.execute("""
     INSERT INTO detections
-    (object_name, confidence, latitude, longitude, timestamp)
-    VALUES (?, ?, ?, ?, ?)
+    (track_id, object_name, confidence, latitude, longitude, timestamp)
+    VALUES (?, ?, ?, ?, ?, ?)
     """,
     (
+        track_id,
         obj_name,
         float(conf),
         lat,
@@ -114,7 +120,12 @@ def generate_frames():
         if not success:
             break
 
-        results = model(frame, verbose=False)
+        results = model.track(
+            frame,
+            persist=True,
+            tracker="bytetrack.yaml",
+            verbose=False
+        )
 
         for r in results:
 
@@ -125,15 +136,30 @@ def generate_frames():
 
                 obj_name = model.names[cls]
 
+                track_id = None
+                if box.id is not None:
+                    track_id = int(box.id[0])
+
+                x1, y1, x2, y2 = map(int, box.xyxy[0])
+
+                label = obj_name
+                if track_id is not None:
+                    label = f"{obj_name} | ID: {track_id}"
+
+                cv2.rectangle(frame, (x1, y1), (x2, y2), (0,255,0), 2)
+                cv2.putText(frame, label, (x1, max(20,y1-10)),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0,255,0), 2)
+
                 if conf > 0.60:
 
                     current_time = time.time()
 
-                    if current_time - last_saved_time > 5:
+                    if obj_name == "person":
 
-                        save_detection(obj_name, conf)
+                        if track_id is not None and track_id not in tracked_person_ids:
 
-                        if obj_name == "person":
+                            tracked_person_ids.add(track_id)
+                            save_detection(track_id, obj_name, conf)
 
                             filename = (
                                 "screenshots/"
@@ -143,9 +169,13 @@ def generate_frames():
 
                             cv2.imwrite(filename, frame)
 
-                        last_saved_time = current_time
+                    else:
 
-        annotated_frame = results[0].plot()
+                        if current_time - last_saved_time > 5:
+                            save_detection(track_id, obj_name, conf)
+                            last_saved_time = current_time
+
+        annotated_frame = frame
 
         ret, buffer = cv2.imencode(".jpg", annotated_frame)
 
@@ -189,23 +219,7 @@ def video_feed():
 
 @app.route("/human_count")
 def human_count():
-
-    conn = sqlite3.connect("detections.db")
-    cur = conn.cursor()
-
-    cur.execute("""
-        SELECT COUNT(*)
-        FROM detections
-        WHERE object_name=?
-    """, ("person",))
-
-    count = cur.fetchone()[0]
-
-    conn.close()
-
-    return jsonify({
-        "count": count
-    })
+    return jsonify({"count": len(tracked_person_ids)})
 
 
 @app.route("/detections")
@@ -215,7 +229,8 @@ def detections():
     cur = conn.cursor()
 
     cur.execute("""
-        SELECT object_name,
+        SELECT track_id,
+               object_name,
                confidence,
                latitude,
                longitude,
@@ -234,11 +249,13 @@ def detections():
     for row in rows:
 
         result.append({
-            "object": row[0],
-            "confidence": round(row[1] * 100, 2),
-            "lat": row[2],
-            "lon": row[3],
-            "time": row[4]
+            "track_id": row[0],
+            "object": row[1],
+            "confidence": round(row[2] * 100, 2),
+            "lat": row[3],
+            "lon": row[4],
+            "time": row[5],
+            "maps": f"https://maps.google.com/?q={row[3]},{row[4]}"
         })
 
     return jsonify(result)

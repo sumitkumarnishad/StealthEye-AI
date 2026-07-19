@@ -1,4 +1,4 @@
-from flask import Flask, render_template, jsonify, Response, send_from_directory
+from flask import Flask, render_template, jsonify, Response, send_from_directory, request
 import cv2
 import json
 import sqlite3
@@ -226,6 +226,9 @@ def human_count():
 @app.route("/detections")
 def detections():
 
+    object_filter = request.args.get("object","all").lower()
+    min_confidence = float(request.args.get("min_confidence",0))
+
     conn = sqlite3.connect("detections.db")
     cur = conn.cursor()
 
@@ -238,7 +241,7 @@ def detections():
                timestamp
         FROM detections
         ORDER BY id DESC
-        LIMIT 20
+        LIMIT 200
     """)
 
     rows = cur.fetchall()
@@ -248,6 +251,13 @@ def detections():
     result = []
 
     for row in rows:
+
+        if object_filter != "all" and row[1].lower() != object_filter:
+            continue
+
+        if (row[2] * 100) < min_confidence:
+            continue
+
 
         result.append({
             "track_id": row[0],

@@ -8,6 +8,7 @@ import csv
 from ultralytics import YOLO
 from datetime import datetime
 from pathlib import Path
+from telemetry.telemetry_manager import telemetry
 
 app = Flask(__name__)
 
@@ -406,6 +407,11 @@ def export_csv():
         writer.writerows(rows)
 
     return send_file(filename, as_attachment=True)
+
+
+@app.route("/telemetry")
+def telemetry_api():
+    return jsonify(telemetry.get_data())
 
 @app.route("/screenshots/<filename>")
 def screenshot_file(filename):

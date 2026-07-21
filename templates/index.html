@@ -44,25 +44,14 @@ function generatePDF() {
 
     <div class="dashboard">
 
-        <div class="card">
-            <h3>Drone Status</h3>
-            <p>ONLINE</p>
-        </div>
-
-        <div class="card">
-            <h3>Battery</h3>
-            <p>87%</p>
-        </div>
-
-        <div class="card">
-            <h3>Altitude</h3>
-            <p>45 m</p>
-        </div>
-
-        <div class="card">
-            <h3>Speed</h3>
-            <p>12 m/s</p>
-        </div>
+        <div class="card"><h3>Drone Status</h3><p id="telemetry-status">OFFLINE</p><small id="connection-mode">OFFLINE</small></div>
+        <div class="card"><h3>Battery</h3><p id="battery-remaining">--%</p><small id="battery-voltage">-- V</small></div>
+        <div class="card"><h3>Flight Mode</h3><p id="flight-mode">--</p><small id="armed-status">DISARMED</small></div>
+        <div class="card"><h3>Altitude</h3><p id="telemetry-altitude">-- m</p></div>
+        <div class="card"><h3>Speed</h3><p id="ground-speed">-- m/s</p></div>
+        <div class="card"><h3>GPS</h3><p id="gps-fix">Fix --</p><small id="satellites">-- satellites</small></div>
+        <div class="card"><h3>Heading</h3><p id="heading">--°</p></div>
+        <div class="card"><h3>Attitude</h3><p id="attitude">R -- / P --</p><small id="yaw">Yaw --</small></div>
 
         <div class="card">
             <h3>Humans Detected</h3>
@@ -114,6 +103,12 @@ function generatePDF() {
 
     <div class="section">
         <h2>🗺 Live Map</h2>
+
+        <div class="map-controls" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+            <button type="button" onclick="centerOnDrone()">🎯 Center Drone</button>
+            <button type="button" onclick="clearDroneTrail()">🧹 Clear Trail</button>
+            <span id="map-status">Waiting for telemetry...</span>
+        </div>
 
         <div id="map"
              style="height:500px;border-radius:10px;">
@@ -207,44 +202,105 @@ function generatePDF() {
 
     <script>
 
-        // MAP
+        // MAP / LIVE DRONE TRACKING
 
-        var map = L.map('map').setView(
-            [26.4503589, 80.1937037],
-            13
-        );
+        var map = L.map('map').setView([26.4503589, 80.1937037], 13);
 
-        L.tileLayer(
-            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-            {
-                maxZoom: 19
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19
+        }).addTo(map);
+
+        var marker = L.marker([26.4503589, 80.1937037]).addTo(map);
+        marker.bindPopup("Stealth Eye Drone");
+
+        var droneTrailPoints = [];
+        var droneTrail = L.polyline(droneTrailPoints).addTo(map);
+        var detectionMarkers = L.layerGroup().addTo(map);
+        var latestDronePosition = [26.4503589, 80.1937037];
+        var firstTelemetryFix = true;
+
+        function centerOnDrone() {
+            map.setView(latestDronePosition, Math.max(map.getZoom(), 16));
+            marker.openPopup();
+        }
+
+        function clearDroneTrail() {
+            droneTrailPoints = [];
+            droneTrail.setLatLngs([]);
+        }
+
+        function updateDroneMap(data) {
+            const lat = Number(data.latitude);
+            const lon = Number(data.longitude);
+
+            if (!Number.isFinite(lat) || !Number.isFinite(lon) ||
+                Math.abs(lat) > 90 || Math.abs(lon) > 180 ||
+                (lat === 0 && lon === 0)) {
+                document.getElementById("map-status").innerText = "No valid GPS position";
+                return;
             }
-        ).addTo(map);
 
-        var marker = L.marker(
-            [26.4503589, 80.1937037]
-        ).addTo(map);
+            latestDronePosition = [lat, lon];
+            marker.setLatLng(latestDronePosition);
 
-        marker.bindPopup(
-            "Stealth Eye Drone"
-        ).openPopup();
+            const heading = Number(data.heading);
+            const headingText = Number.isFinite(heading) ? heading.toFixed(0) + "°" : "--";
+            marker.bindPopup(
+                `<b>Stealth Eye Drone</b><br>` +
+                `Mode: ${data.flight_mode || "--"}<br>` +
+                `Altitude: ${safeNumber(data.altitude, 1)} m<br>` +
+                `Speed: ${safeNumber(data.ground_speed, 1)} m/s<br>` +
+                `Heading: ${headingText}`
+            );
 
-        // GPS UPDATE
+            const last = droneTrailPoints[droneTrailPoints.length - 1];
+            if (!last || last[0] !== lat || last[1] !== lon) {
+                droneTrailPoints.push(latestDronePosition);
+                if (droneTrailPoints.length > 1000) droneTrailPoints.shift();
+                droneTrail.setLatLngs(droneTrailPoints);
+            }
 
-        setInterval(() => {
+            if (firstTelemetryFix) {
+                map.setView(latestDronePosition, 15);
+                firstTelemetryFix = false;
+            }
 
-            fetch('/gps')
+            document.getElementById("map-status").innerText =
+                `${data.connection_mode || "UNKNOWN"} • ${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+        }
+
+        function updateDetectionMarkers() {
+            fetch("/detections")
             .then(response => response.json())
             .then(data => {
+                detectionMarkers.clearLayers();
 
-                marker.setLatLng([
-                    data.lat,
-                    data.lon
-                ]);
+                data.slice(0, 100).forEach(item => {
+                    const lat = Number(item.lat);
+                    const lon = Number(item.lon);
 
-            });
+                    if (!Number.isFinite(lat) || !Number.isFinite(lon) ||
+                        (lat === 0 && lon === 0)) return;
 
-        },1000);
+                    L.circleMarker([lat, lon], {
+                        radius: 7,
+                        weight: 2,
+                        fillOpacity: 0.7
+                    })
+                    .bindPopup(
+                        `<b>${String(item.object || "Detection").toUpperCase()}</b><br>` +
+                        `Confidence: ${item.confidence}%<br>` +
+                        `Time: ${item.time}<br>` +
+                        `${lat.toFixed(6)}, ${lon.toFixed(6)}`
+                    )
+                    .addTo(detectionMarkers);
+                });
+            })
+            .catch(() => {});
+        }
+
+        updateDetectionMarkers();
+        setInterval(updateDetectionMarkers, 5000);
 
         // HUMAN COUNT
 
@@ -418,6 +474,54 @@ function exportCSV() {
 function generatePDF() {
     window.location.href = "/export_pdf";
 }
+
+
+// -------------------------------
+// LIVE MAVLINK / DEMO TELEMETRY HUD
+// -------------------------------
+function safeNumber(value, digits=1) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n.toFixed(digits) : "--";
+}
+
+function updateTelemetryHUD() {
+    fetch("/telemetry")
+    .then(response => {
+        if (!response.ok) throw new Error("Telemetry API unavailable");
+        return response.json();
+    })
+    .then(data => {
+        const mode = data.connection_mode || "UNKNOWN";
+        updateDroneMap(data);
+        document.getElementById("connection-mode").innerText = mode;
+        document.getElementById("telemetry-status").innerText =
+            data.connected ? "CONNECTED" : (mode === "OFFLINE" ? "DEMO / OFFLINE" : "DISCONNECTED");
+        document.getElementById("battery-remaining").innerText =
+            safeNumber(data.battery_remaining,0) + "%";
+        document.getElementById("battery-voltage").innerText =
+            safeNumber(data.battery_voltage,1) + " V";
+        document.getElementById("flight-mode").innerText = data.flight_mode || "--";
+        document.getElementById("armed-status").innerText = data.armed ? "ARMED" : "DISARMED";
+        document.getElementById("telemetry-altitude").innerText =
+            safeNumber(data.altitude,1) + " m";
+        document.getElementById("ground-speed").innerText =
+            safeNumber(data.ground_speed,1) + " m/s";
+        document.getElementById("gps-fix").innerText = "Fix " + (data.gps_fix ?? "--");
+        document.getElementById("satellites").innerText =
+            (data.satellites ?? "--") + " satellites";
+        document.getElementById("heading").innerText =
+            safeNumber(data.heading,0) + "°";
+        document.getElementById("attitude").innerText =
+            "R " + safeNumber(data.roll,2) + " / P " + safeNumber(data.pitch,2);
+        document.getElementById("yaw").innerText =
+            "Yaw " + safeNumber(data.yaw,2);
+    })
+    .catch(() => {
+        document.getElementById("telemetry-status").innerText = "API OFFLINE";
+    });
+}
+updateTelemetryHUD();
+setInterval(updateTelemetryHUD,1000);
 
 </script>
 

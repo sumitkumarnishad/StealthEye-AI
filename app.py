@@ -9,8 +9,10 @@ from ultralytics import YOLO
 from datetime import datetime
 from pathlib import Path
 from telemetry.telemetry_manager import telemetry
+from mission.mission_api import mission_api
 
 app = Flask(__name__)
+app.register_blueprint(mission_api)
 
 # -------------------------------
 # YOLO Model

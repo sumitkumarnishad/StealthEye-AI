@@ -1,53 +1,52 @@
-# ==========================================
-# STEALTH EYE TELEMETRY MANAGER
-# ==========================================
-
-from telemetry.auto_connect import get_available_ports, find_flight_controller
+import copy
 import threading
 import time
-
+from telemetry.config import CONNECTION_MODE, DEMO_TELEMETRY, RECONNECT_DELAY
+from telemetry.mavlink_reader import MAVLinkReader
 
 class TelemetryManager:
-
     def __init__(self):
-        self.master = None
-        self.data = {
-            "connected": False,
-            "port_count": 0,
-            "ports": [],
-            "flight_controller": None
-        }
-
-        threading.Thread(target=self._worker, daemon=True).start()
+        self.lock=threading.Lock()
+        self.reader=MAVLinkReader()
+        self.master=None
+        self.data=copy.deepcopy(DEMO_TELEMETRY)
+        self.data["connection_mode"]=CONNECTION_MODE
+        if CONNECTION_MODE=="OFFLINE":
+            print("[Telemetry] Demo/offline telemetry enabled.")
+        else:
+            self.data["connected"]=False
+            self.data["flight_mode"]=None
+            threading.Thread(target=self._worker,daemon=True).start()
 
     def _worker(self):
-
         while True:
-
-            self.data["ports"] = get_available_ports()
-            self.data["port_count"] = len(self.data["ports"])
-
             if self.master is None:
-                self.master = find_flight_controller()
-
-                if self.master:
-                    self.data["connected"] = True
-                    self.data["flight_controller"] = "MAVLink Flight Controller"
-                else:
-                    self.data["connected"] = False
-                    self.data["flight_controller"] = None
-
-            time.sleep(5)
+                self.master=self.reader.connect()
+                with self.lock:
+                    self.data["connected"]=self.master is not None
+                    self.data["last_error"]=self.reader.last_error
+                if self.master is None:
+                    time.sleep(RECONNECT_DELAY); continue
+            packet=self.reader.get_packet()
+            if self.reader.master is None:
+                self.master=None
+                with self.lock:
+                    self.data["connected"]=False
+                    self.data["last_error"]=self.reader.last_error
+                time.sleep(RECONNECT_DELAY); continue
+            if packet:
+                with self.lock:
+                    self.data["connected"]=True
+                    t=packet["type"]
+                    if t=="HEARTBEAT": self.data.update(flight_mode=packet["mode"],armed=packet["armed"])
+                    elif t=="BATTERY": self.data.update(battery_voltage=packet["voltage"],battery_remaining=packet["remaining"])
+                    elif t=="GPS": self.data.update(gps_fix=packet["fix"],satellites=packet["satellites"])
+                    elif t=="POSITION": self.data.update(latitude=packet["lat"],longitude=packet["lon"],altitude=packet["alt"],heading=packet["heading"])
+                    elif t=="HUD": self.data["ground_speed"]=packet["ground_speed"]
+                    elif t=="ATTITUDE": self.data.update(roll=packet["roll"],pitch=packet["pitch"],yaw=packet["yaw"])
+            time.sleep(.02)
 
     def get_data(self):
-        return self.data
+        with self.lock: return copy.deepcopy(self.data)
 
-
-telemetry = TelemetryManager()
-
-
-if __name__ == "__main__":
-
-    while True:
-        print(telemetry.get_data())
-        time.sleep(2)
+telemetry=TelemetryManager()
